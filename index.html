@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RADIOCARE — Monitoring System Radiologi RSUP Dr. Kariadi</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Exo+2:wght@300;400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --neon: #a8ff00;
+  --neon2: #00ffcc;
+  --neon3: #ffdd00;
+  --bg: #050e05;
+  --bg2: #091409;
+  --bg3: #0d1f0d;
+  --card: rgba(10,30,10,0.85);
+  --border: rgba(168,255,0,0.25);
+  --border2: rgba(168,255,0,0.5);
+  --text: #c8e6c9;
+  --text2: #81c784;
+  --red: #ff4444;
+  --orange: #ff9900;
+  --green: #00e676;
+  --radius: 8px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+
+body {
+  font-family: 'Exo 2', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  background-image:
+    radial-gradient(ellipse at 20% 50%, rgba(0,80,0,0.15) 0%, transparent 60%),
+    radial-gradient(ellipse at 80% 20%, rgba(0,60,20,0.1) 0%, transparent 50%);
+}
+
+/* ── SCANLINE OVERLAY ── */
+body::before {
+  content:'';
+  position:fixed;
+  inset:0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+  pointer-events:none;
+  z-index:9999;
+}
+
+/* ── HEADER ── */
+.header {
+  background: linear-gradient(180deg, #000 0%, var(--bg2) 100%);
+  border-bottom: 2px solid var(--neon);
+  padding: clamp(10px,3vw,20px) clamp(12px,4vw,32px);
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+.header::after {
+  content:'';
+  position:absolute;
+  bottom:0;left:0;right:0;height:2px;
+  background: linear-gradient(90deg, transparent, var(--neon), var(--neon2), var(--neon), transparent);
+  animation: scanH 3s linear infinite;
+}
+@keyframes scanH { from{opacity:0.4} 50%{opacity:1} to{opacity:0.4} }
+
+.header-radiation {
+  font-size: clamp(18px,4vw,28px);
+  display: inline;
+  color: var(--neon3);
+  animation: blink 2s step-end infinite;
+}
+@keyframes blink { 50%{opacity:0.3} }
+
+.header-title {
+  font-family: 'Orbitron', monospace;
+  font-size: clamp(16px,4vw,30px);
+  font-weight: 900;
+  color: var(--neon);
+  text-shadow: 0 0 20px rgba(168,255,0,0.6), 0 0 40px rgba(168,255,0,0.3);
+  letter-spacing: 2px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-style: italic;
+}
+.header-sub {
+  font-family: 'Orbitron', monospace;
+  font-size: clamp(9px,2vw,14px);
+  color: var(--neon2);
+  letter-spacing: 3px;
+  margin-top: 4px;
+  text-shadow: 0 0 10px rgba(0,255,204,0.5);
+}
+
+/* ── MAIN LAYOUT ── */
+.main {
+  padding: clamp(10px,3vw,24px) clamp(10px,3vw,24px);
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+/* ── CONFIG PANEL ── */
+.config-panel {
+  background: var(--card);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  margin-bottom: 16px;
+}
+.config-label {
+  font-family: 'Orbitron', monospace;
+  font-size: 11px;
+  color: var(--neon);
+  letter-spacing: 1px;
+  margin-bottom: 10px;
+}
+.config-row { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+.cfg-group { display:flex; flex-direction:column; gap:4px; flex:1; min-width:180px; }
+.cfg-group label { font-size:10px; color:var(--text2); letter-spacing:0.5px; }
+.cfg-input {
+  font-family:'Share Tech Mono',monospace; font-size:12px;
+  padding:7px 10px; background:rgba(0,0,0,0.5);
+  border:1px solid var(--border2); border-radius:4px;
+  color:var(--neon); width:100%;
+}
+.cfg-input:focus { outline:none; border-color:var(--neon); box-shadow:0 0 8px rgba(168,255,0,0.3); }
+.cfg-btn {
+  font-family:'Orbitron',monospace; font-size:11px; font-weight:700;
+  padding:8px 18px; background:transparent;
+  border:2px solid var(--neon); border-radius:4px;
+  color:var(--neon); cursor:pointer; letter-spacing:1px;
+  transition:all 0.2s; white-space:nowrap;
+}
+.cfg-btn:hover { background:var(--neon); color:#000; box-shadow:0 0 16px rgba(168,255,0,0.5); }
+
+/* ── TOP ROW: DATE + TOTAL + TIMELINE ── */
+.top-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  margin-bottom: 14px;
+  align-items: stretch;
+}
+@media(max-width:640px){ .top-row { grid-template-columns:1fr; } }
+
+.total-box {
+  background: var(--card);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  padding: clamp(14px,3vw,24px) clamp(20px,4vw,40px);
+  text-align: center;
+  min-width: 140px;
+  display: flex; flex-direction:column; justify-content:center; align-items:center;
+  position:relative; overflow:hidden;
+}
+.total-box::before {
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(circle at center, rgba(168,255,0,0.05) 0%, transparent 70%);
+}
+.total-date-label {
+  font-family:'Share Tech Mono',monospace; font-size:10px;
+  color:var(--text2); letter-spacing:1px; margin-bottom:8px;
+}
+.date-select {
+  font-family:'Share Tech Mono',monospace; font-size:11px;
+  padding:5px 8px; background:rgba(0,0,0,0.5);
+  border:1px solid var(--border); border-radius:4px;
+  color:var(--neon); cursor:pointer; margin-bottom:12px; width:100%;
+}
+.date-select:focus{outline:none;border-color:var(--neon);}
+.total-label {
+  font-family:'Orbitron',monospace; font-size:clamp(10px,2vw,13px);
+  color:var(--text2); letter-spacing:3px; margin-bottom:4px;
+}
+.total-num {
+  font-family:'Orbitron',monospace; font-size:clamp(40px,8vw,72px);
+  font-weight:900; color:var(--neon);
+  text-shadow:0 0 30px rgba(168,255,0,0.7);
+  line-height:1;
+}
+
+.timeline-box {
+  background: var(--card);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+.section-title {
+  font-family:'Orbitron',monospace; font-size:clamp(9px,1.5vw,12px);
+  color:var(--neon); letter-spacing:2px; margin-bottom:10px;
+  text-shadow:0 0 8px rgba(168,255,0,0.4);
+}
+
+/* ── PIE ROW ── */
+.pie-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+@media(max-width:560px){ .pie-row { grid-template-columns:1fr; } }
+
+.pie-box {
+  background: var(--card);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  padding: 14px;
+  display:flex; flex-direction:column;
+}
+.pie-inner {
+  display:flex; flex-direction:column; align-items:center; gap:10px;
+  flex:1;
+}
+@media(min-width:500px){
+  .pie-inner { flex-direction:row; align-items:center; }
+}
+.pie-canvas-wrap {
+  position:relative;
+  width: clamp(120px,30vw,180px);
+  height: clamp(120px,30vw,180px);
+  flex-shrink:0;
+}
+.pie-legend {
+  flex:1; display:flex; flex-direction:column; gap:5px;
+  min-width:0;
+}
+.legend-item {
+  display:flex; align-items:center; gap:7px; font-size:clamp(10px,1.8vw,12px);
+}
+.legend-dot { width:10px;height:10px;border-radius:50%;flex-shrink:0; }
+.legend-label { color:var(--text); flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.legend-pct { font-family:'Share Tech Mono',monospace; color:var(--neon); font-size:11px; }
+
+/* ── TABLE SECTION ── */
+.table-box {
+  background: var(--card);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.table-header-bar {
+  background: linear-gradient(90deg, rgba(168,255,0,0.15), rgba(0,255,204,0.05));
+  border-bottom: 2px solid var(--neon);
+  padding: 10px 16px;
+  display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;
+}
+.table-controls { display:flex; gap:8px; flex-wrap:wrap; }
+.tbl-select, .tbl-search {
+  font-family:'Share Tech Mono',monospace; font-size:11px;
+  padding:5px 9px; background:rgba(0,0,0,0.6);
+  border:1px solid var(--border2); border-radius:4px;
+  color:var(--neon);
+}
+.tbl-search { width:clamp(120px,20vw,180px); }
+.tbl-search:focus,.tbl-select:focus { outline:none; border-color:var(--neon); }
+
+.table-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+table { width:100%; border-collapse:collapse; }
+thead tr { background:rgba(168,255,0,0.08); }
+thead th {
+  padding:9px 12px; text-align:left;
+  font-family:'Orbitron',monospace; font-size:clamp(8px,1.5vw,10px);
+  color:var(--neon); letter-spacing:1px; white-space:nowrap;
+  border-bottom:1px solid var(--border2);
+}
+tbody tr { border-bottom:1px solid rgba(168,255,0,0.08); transition:background 0.15s; }
+tbody tr:hover { background:rgba(168,255,0,0.05); }
+td {
+  padding:8px 12px; font-size:clamp(10px,1.8vw,12px);
+  vertical-align:middle; color:var(--text);
+}
+.td-no { font-family:'Share Tech Mono',monospace; color:var(--text2); text-align:center; font-size:11px; }
+.td-name { font-weight:600; color:#e8f5e9; }
+.td-mono { font-family:'Share Tech Mono',monospace; font-size:11px; color:var(--text2); white-space:nowrap; }
+.td-keterangan { font-size:11px; color:var(--text2); max-width:200px; }
+
+.badge {
+  display:inline-flex; align-items:center; gap:5px;
+  padding:3px 10px; border-radius:20px;
+  font-family:'Orbitron',monospace; font-size:9px; font-weight:700;
+  letter-spacing:0.5px; white-space:nowrap;
+}
+.badge-red { background:rgba(255,68,68,0.15); color:var(--red); border:1px solid rgba(255,68,68,0.3); }
+.badge-green { background:rgba(0,230,118,0.12); color:var(--green); border:1px solid rgba(0,230,118,0.3); }
+.badge-orange { background:rgba(255,153,0,0.15); color:var(--orange); border:1px solid rgba(255,153,0,0.3); }
+
+/* ── STATUS CARDS ── */
+.status-row {
+  display:grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap:10px;
+  margin-bottom:14px;
+}
+@media(max-width:400px){ .status-row { grid-template-columns:1fr; } }
+
+.stat-card {
+  background:var(--card);
+  border-radius:var(--radius);
+  padding:14px 16px;
+  text-align:center;
+  position:relative; overflow:hidden;
+}
+.stat-card::before {
+  content:'';position:absolute;bottom:0;left:0;right:0;height:3px;
+}
+.stat-card.s-red { border:1px solid rgba(255,68,68,0.3); }
+.stat-card.s-red::before { background:var(--red); box-shadow:0 0 8px var(--red); }
+.stat-card.s-green { border:1px solid rgba(0,230,118,0.3); }
+.stat-card.s-green::before { background:var(--green); box-shadow:0 0 8px var(--green); }
+.stat-card.s-orange { border:1px solid rgba(255,153,0,0.3); }
+.stat-card.s-orange::before { background:var(--orange); box-shadow:0 0 8px var(--orange); }
+.stat-num {
+  font-family:'Orbitron',monospace;
+  font-size:clamp(24px,5vw,40px);
+  font-weight:900; line-height:1;
+}
+.stat-card.s-red .stat-num { color:var(--red); text-shadow:0 0 15px rgba(255,68,68,0.6); }
+.stat-card.s-green .stat-num { color:var(--green); text-shadow:0 0 15px rgba(0,230,118,0.6); }
+.stat-card.s-orange .stat-num { color:var(--orange); text-shadow:0 0 15px rgba(255,153,0,0.6); }
+.stat-label { font-size:clamp(9px,1.8vw,11px); color:var(--text2); margin-top:4px; letter-spacing:0.5px; }
+.stat-pct { font-family:'Share Tech Mono',monospace; font-size:10px; margin-top:2px; opacity:0.7; }
+
+/* ── LOADING / ERROR ── */
+.loading-state { text-align:center; padding:40px; color:var(--text2); }
+.spinner {
+  width:30px;height:30px;border:2px solid var(--border);
+  border-top-color:var(--neon);border-radius:50%;
+  animation:spin 0.7s linear infinite;margin:0 auto 12px;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.error-state { padding:20px; color:var(--red); font-size:12px; line-height:1.7; }
+
+.no-data { text-align:center; padding:30px; color:var(--text2); font-family:'Share Tech Mono',monospace; font-size:12px; }
+
+.table-footer {
+  padding:8px 16px;
+  display:flex;justify-content:space-between;align-items:center;
+  background:rgba(0,0,0,0.3); border-top:1px solid var(--border);
+  font-family:'Share Tech Mono',monospace; font-size:10px; color:var(--text2);
+  flex-wrap:wrap; gap:6px;
+}
+
+/* ── FOOTER ── */
+.site-footer {
+  text-align:center; padding:16px;
+  font-family:'Share Tech Mono',monospace; font-size:10px;
+  color:rgba(168,255,0,0.3); letter-spacing:1px;
+  border-top:1px solid var(--border);
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div>
+    <span class="header-radiation">☢</span>
+    <span class="header-title"> RADIOCARE — MONITORING SYSTEM </span>
+    <span class="header-radiation">☢</span>
+  </div>
+  <div class="header-sub">ALAT / SARPRAS INSTALASI RADIOLOGI</div>
+  <div style="font-family:'Share Tech Mono',monospace;font-size:10px;color:rgba(0,255,204,0.5);margin-top:6px;letter-spacing:1px" id="header-update">RSUP DR. KARIADI</div>
+</div>
+
+<div class="main">
+
+<!-- CONFIG -->
+<div class="config-panel">
+  <div class="config-label">⚙ KONFIGURASI SUMBER DATA</div>
+  <div class="config-row">
+    <div class="cfg-group">
+      <label>SPREADSHEET ID</label>
+      <input class="cfg-input" id="sheet-id" value="1mO7kVME9PEnHL_ZDiSu1Zj9PzEXnCE-aYl8jdAHLVGI" placeholder="ID dari URL Spreadsheet...">
+    </div>
+    <div class="cfg-group" style="max-width:160px">
+      <label>GID (Sheet Tab)</label>
+      <input class="cfg-input" id="sheet-gid" value="2056371635" placeholder="gid=...">
+    </div>
+    <button class="cfg-btn" onclick="saveAndLoad()">▶ MUAT DATA</button>
+  </div>
+  <div style="font-size:10px;color:var(--text2);margin-top:8px;font-family:'Share Tech Mono',monospace">
+    Spreadsheet harus di-share: Anyone with link → Viewer. ID ada di URL setelah /d/
+  </div>
+</div>
+
+<!-- TOP ROW: TOTAL + TIMELINE -->
+<div class="top-row">
+  <div class="total-box">
+    <div class="total-date-label">PILIH RENTANG TANGGAL</div>
+    <select class="date-select" id="date-filter" onchange="applyFilter()">
+      <option value="all">Semua Waktu</option>
+      <option value="7">7 Hari Terakhir</option>
+      <option value="30">30 Hari Terakhir</option>
+      <option value="90">90 Hari Terakhir</option>
+      <option value="365">1 Tahun Terakhir</option>
+    </select>
+    <div class="total-label">TOTAL</div>
+    <div class="total-num" id="m-total">—</div>
+    <div style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text2);margin-top:6px">LAPORAN MASUK</div>
+  </div>
+
+  <div class="timeline-box">
+    <div class="section-title">TIMELINE RUANGAN / ALAT</div>
+    <div style="position:relative;height:clamp(120px,20vw,190px)">
+      <canvas id="chart-timeline" role="img" aria-label="Bar chart timeline laporan per alat">Memuat...</canvas>
+    </div>
+  </div>
+</div>
+
+<!-- STATUS CARDS -->
+<div class="status-row">
+  <div class="stat-card s-red">
+    <div class="stat-num" id="s-notready">—</div>
+    <div class="stat-label">NOT READY</div>
+    <div class="stat-pct" id="s-notready-pct">—%</div>
+  </div>
+  <div class="stat-card s-green">
+    <div class="stat-num" id="s-ready">—</div>
+    <div class="stat-label">READY</div>
+    <div class="stat-pct" id="s-ready-pct">—%</div>
+  </div>
+  <div class="stat-card s-orange">
+    <div class="stat-num" id="s-onprocess">—</div>
+    <div class="stat-label">ON PROCESS</div>
+    <div class="stat-pct" id="s-onprocess-pct">—%</div>
+  </div>
+</div>
+
+<!-- PIE ROW -->
+<div class="pie-row">
+  <div class="pie-box">
+    <div class="section-title">ALAT/SARPRAS TERLAPOR</div>
+    <div class="pie-inner">
+      <div class="pie-canvas-wrap">
+        <canvas id="chart-pie-alat" role="img" aria-label="Pie chart distribusi alat terlapor">Memuat...</canvas>
+      </div>
+      <div class="pie-legend" id="legend-alat"></div>
+    </div>
+  </div>
+  <div class="pie-box">
+    <div class="section-title">JENIS KEJADIAN TERLAPOR</div>
+    <div class="pie-inner">
+      <div class="pie-canvas-wrap">
+        <canvas id="chart-pie-jenis" role="img" aria-label="Pie chart distribusi jenis kejadian">Memuat...</canvas>
+      </div>
+      <div class="pie-legend" id="legend-jenis"></div>
+    </div>
+  </div>
+</div>
+
+<!-- TABLE -->
+<div class="table-box">
+  <div class="table-header-bar">
+    <div class="section-title" style="margin:0">STATUS ALAT DIAGNOSTIK</div>
+    <div class="table-controls">
+      <select class="tbl-select" id="filter-status" onchange="applyFilter()">
+        <option value="all">Semua Status</option>
+        <option value="READY">READY</option>
+        <option value="NOT READY">NOT READY</option>
+        <option value="ON PROCESS">ON PROCESS</option>
+      </select>
+      <input class="tbl-search" id="search" placeholder="Cari alat..." oninput="applyFilter()">
+    </div>
+  </div>
+  <div class="table-wrap">
+    <div id="table-container">
+      <div class="loading-state">
+        <div class="spinner"></div>
+        <div style="font-family:'Share Tech Mono',monospace;font-size:12px">MASUKKAN KONFIGURASI DAN KLIK MUAT DATA...</div>
+      </div>
+    </div>
+  </div>
+  <div class="table-footer">
+    <span id="row-count">— data</span>
+    <span id="data-src">—</span>
+  </div>
+</div>
+
+</div><!-- /main -->
+
+<div class="site-footer">RADIOCARE MONITORING SYSTEM — INSTALASI RADIOLOGI RSUP DR. KARIADI</div>
+
+<script>
+// ── WARNA PIE ──
+const PIE_COLORS = [
+  '#a8ff00','#00ffcc','#ff4444','#ffdd00','#ff9900',
+  '#00bcd4','#e040fb','#ff6e40','#69f0ae','#40c4ff',
+  '#ff80ab','#b2ff59','#ea80fc','#80d8ff','#ccff90',
+  '#ffd180','#ff9e80','#84ffff','#ff6d00','#00e676'
+];
+
+let allData = [];
+let pieAlat = null, pieJenis = null, barTimeline = null;
+
+// ── LOAD DATA ──
+async function loadData() {
+  const id = document.getElementById('sheet-id').value.trim();
+  const gid = document.getElementById('sheet-gid').value.trim();
+  if (!id) { alert('Masukkan Spreadsheet ID'); return; }
+
+  document.getElementById('table-container').innerHTML = `<div class="loading-state"><div class="spinner"></div><div style="font-family:'Share Tech Mono',monospace;font-size:12px;color:#a8ff00">MENGAMBIL DATA...</div></div>`;
+
+  const url = `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const csv = await res.text();
+    const rows = parseCSV(csv);
+    if (rows.length < 2) throw new Error('Data kosong');
+    processData(rows, id);
+  } catch(e) {
+    document.getElementById('table-container').innerHTML = `<div class="error-state">
+      ⚠ GAGAL MEMUAT DATA<br><br>
+      Error: ${escH(e.message)}<br><br>
+      Solusi:<br>
+      1. Pastikan Spreadsheet sudah di-share: Share → Anyone with link → Viewer<br>
+      2. Cek Spreadsheet ID dan GID sudah benar<br>
+      3. Coba buka URL ini di browser: <span style="color:#a8ff00">https://docs.google.com/spreadsheets/d/${escH(id)}/export?format=csv&gid=${escH(gid)}</span>
+    </div>`;
+  }
+}
+
+function saveAndLoad() {
+  localStorage.setItem('rc_id', document.getElementById('sheet-id').value);
+  localStorage.setItem('rc_gid', document.getElementById('sheet-gid').value);
+  loadData();
+}
+
+// ── PARSE CSV ──
+function parseCSV(txt) {
+  return txt.split('\n').filter(l=>l.trim()).map(line => {
+    const cols=[]; let cur='', inQ=false;
+    for(const c of line){
+      if(c==='"'){inQ=!inQ;}
+      else if(c===','&&!inQ){cols.push(cur.trim());cur='';}
+      else cur+=c;
+    }
+    cols.push(cur.trim()); return cols;
+  });
+}
+
+// ── PROSES DATA ──
+function processData(rows, id) {
+  const h = rows[0].map(x=>x.toLowerCase().replace(/\s+/g,'_'));
+  const find = (...kw) => { for(const k of kw){ const i=h.findIndex(x=>x.includes(k)); if(i>=0)return i; } return -1; };
+
+  const iNo   = find('no','nomor');
+  const iNama = find('nama','alat','pesawat','sarpras');
+  const iStat = find('status');
+  const iJns  = find('jenis','kejadian','keterangan');
+  const iTgl  = find('tanggal','tgl','jam');
+  const iPelp = find('pelapor','laporan');
+
+  allData = rows.slice(1)
+    .filter(r=>r.length>1&&r.some(c=>c))
+    .map((r,i)=>({
+      no:    iNo>=0?r[iNo]:(i+1),
+      nama:  (iNama>=0?r[iNama]:r[1]||'').trim(),
+      status:normStat(iStat>=0?r[iStat]:r[2]||''),
+      jenis: (iJns>=0?r[iJns]:r[3]||'').trim(),
+      tanggal:(iTgl>=0?r[iTgl]:r[4]||'').trim(),
+      pelapor:(iPelp>=0?r[iPelp]:r[5]||'').replace(/\(\d+\s*laporan\)/i,'').trim(),
+      laporan:extractLap(iPelp>=0?r[iPelp]:r[5]||''),
+      _tgl: parseTgl(iTgl>=0?r[iTgl]:r[4]||''),
+    }))
+    .filter(r=>r.nama);
+
+  const now = new Date().toLocaleString('id-ID');
+  document.getElementById('header-update').textContent = `LAST UPDATE: ${now}`;
+  document.getElementById('data-src').textContent = `ID: ${id}`;
+
+  applyFilter();
+}
+
+function normStat(s){
+  const u=s.toUpperCase();
+  if(u.includes('NOT')||u.includes('TIDAK'))return 'NOT READY';
+  if(u.includes('PROCESS')||u.includes('PROSES'))return 'ON PROCESS';
+  if(u.includes('READY')||u.includes('SIAP'))return 'READY';
+  return s||'READY';
+}
+function extractLap(s){ const m=s.match(/\((\d+)/); return m?+m[1]:0; }
+function parseTgl(s){
+  if(!s||s==='-')return null;
+  const p=s.split(/[\/\-\s]/);
+  if(p.length>=3){
+    const d=+p[0],m=+p[1]-1,y=+p[2]>100?+p[2]:2000+ +p[2];
+    return new Date(y,m,d);
+  }
+  return new Date(s);
+}
+
+// ── FILTER + RENDER ──
+function applyFilter(){
+  const stat = document.getElementById('filter-status').value;
+  const q = document.getElementById('search').value.toLowerCase();
+  const days = +document.getElementById('date-filter').value||0;
+  const cutoff = days>0 ? new Date(Date.now()-days*86400000) : null;
+
+  const filtered = allData.filter(r=>{
+    const ms = stat==='all'||r.status===stat;
+    const mq = r.nama.toLowerCase().includes(q)||r.pelapor.toLowerCase().includes(q);
+    const mt = !cutoff||!r._tgl||(r._tgl>=cutoff);
+    return ms&&mq&&mt;
+  });
+
+  updateMetrics(filtered);
+  updateCharts(filtered);
+  renderTable(filtered);
+}
+
+// ── METRICS ──
+function updateMetrics(data){
+  const t=data.length;
+  const ready=data.filter(r=>r.status==='READY').length;
+  const nr=data.filter(r=>r.status==='NOT READY').length;
+  const op=data.filter(r=>r.status==='ON PROCESS').length;
+  document.getElementById('m-total').textContent=t;
+  document.getElementById('s-ready').textContent=ready;
+  document.getElementById('s-ready-pct').textContent=t?Math.round(ready/t*100)+'%':'—%';
+  document.getElementById('s-notready').textContent=nr;
+  document.getElementById('s-notready-pct').textContent=t?Math.round(nr/t*100)+'%':'—%';
+  document.getElementById('s-onprocess').textContent=op;
+  document.getElementById('s-onprocess-pct').textContent=t?Math.round(op/t*100)+'%':'—%';
+}
+
+// ── CHARTS ──
+function updateCharts(data){
+  // PIE: Alat
+  const alatMap={};
+  data.forEach(r=>{ const k=r.nama.substring(0,28); alatMap[k]=(alatMap[k]||0)+1; });
+  const alatSorted=Object.entries(alatMap).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  makePie('chart-pie-alat', alatSorted, 'legend-alat');
+
+  // PIE: Jenis
+  const jenisMap={};
+  data.forEach(r=>{
+    const k=(r.jenis||'Lainnya').substring(0,30).trim()||'Lainnya';
+    jenisMap[k]=(jenisMap[k]||0)+1;
+  });
+  const jenisSorted=Object.entries(jenisMap).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  makePie('chart-pie-jenis', jenisSorted, 'legend-jenis');
+
+  // BAR: Timeline per alat (top 8)
+  const top8=Object.entries(alatMap).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const colors=['#a8ff00','#00ffcc','#ff4444','#ffdd00','#ff9900','#00bcd4','#e040fb','#ff6e40'];
+  if(barTimeline)barTimeline.destroy();
+  barTimeline=new Chart(document.getElementById('chart-timeline'),{
+    type:'bar',
+    data:{
+      labels:top8.map(([k])=>k.length>15?k.substring(0,15)+'…':k),
+      datasets:[{
+        data:top8.map(([,v])=>v),
+        backgroundColor:colors.slice(0,top8.length),
+        borderRadius:3,borderSkipped:false
+      }]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${c.raw} laporan`}}},
+      scales:{
+        x:{ticks:{color:'rgba(168,255,0,0.7)',font:{size:9},maxRotation:45},grid:{color:'rgba(168,255,0,0.05)'}},
+        y:{ticks:{color:'rgba(168,255,0,0.7)',font:{size:9},stepSize:1},grid:{color:'rgba(168,255,0,0.07)'}}
+      }
+    }
+  });
+}
+
+function makePie(canvasId, entries, legendId){
+  const existing=Chart.getChart(canvasId);
+  if(existing)existing.destroy();
+
+  const total=entries.reduce((s,[,v])=>s+v,0);
+  const labels=entries.map(([k])=>k);
+  const vals=entries.map(([,v])=>v);
+  const colors=PIE_COLORS.slice(0,entries.length);
+
+  new Chart(document.getElementById(canvasId),{
+    type:'pie',
+    data:{labels,datasets:[{data:vals,backgroundColor:colors,borderColor:'#050e05',borderWidth:2}]},
+    options:{
+      responsive:true,maintainAspectRatio:true,
+      plugins:{
+        legend:{display:false},
+        tooltip:{callbacks:{label:c=>{
+          const pct=total?Math.round(c.raw/total*100):0;
+          return ` ${c.raw} (${pct}%)`;
+        }}}
+      }
+    }
+  });
+
+  document.getElementById(legendId).innerHTML=entries.map(([k,v],i)=>{
+    const pct=total?Math.round(v/total*100):0;
+    return `<div class="legend-item">
+      <div class="legend-dot" style="background:${PIE_COLORS[i]}"></div>
+      <div class="legend-label" title="${k}">${k}</div>
+      <div class="legend-pct">${pct}%</div>
+    </div>`;
+  }).join('');
+}
+
+// ── TABLE ──
+function renderTable(rows){
+  if(!rows.length){
+    document.getElementById('table-container').innerHTML='<div class="no-data">// NO DATA FOUND //</div>';
+    document.getElementById('row-count').textContent='0 data';
+    return;
+  }
+  document.getElementById('table-container').innerHTML=`
+    <table>
+      <thead><tr>
+        <th style="width:40px;text-align:center">NO</th>
+        <th>TANGGAL</th>
+        <th>PELAPOR</th>
+        <th>ALAT/SARPRAS</th>
+        <th>STATUS</th>
+        <th>KETERANGAN</th>
+      </tr></thead>
+      <tbody>${rows.map((r,i)=>`
+        <tr>
+          <td class="td-no">${i+1}</td>
+          <td class="td-mono">${escH(r.tanggal)}</td>
+          <td style="font-size:11px;color:#81c784">${escH(r.pelapor)}</td>
+          <td class="td-name">${escH(r.nama)}</td>
+          <td>${getBadge(r.status)}</td>
+          <td class="td-keterangan">${escH(r.jenis)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+  document.getElementById('row-count').textContent=`${rows.length} dari ${allData.length} data`;
+}
+
+function getBadge(s){
+  if(s==='NOT READY')return'<span class="badge badge-red">● NOT READY</span>';
+  if(s==='ON PROCESS')return'<span class="badge badge-orange">● ON PROCESS</span>';
+  return'<span class="badge badge-green">● READY</span>';
+}
+function escH(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+// ── INIT ──
+window.addEventListener('load',()=>{
+  const sid=localStorage.getItem('rc_id');
+  const sgid=localStorage.getItem('rc_gid');
+  if(sid)document.getElementById('sheet-id').value=sid;
+  if(sgid)document.getElementById('sheet-gid').value=sgid;
+});
+</script>
+</body>
+</html>
